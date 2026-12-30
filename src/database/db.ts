@@ -27,7 +27,7 @@ const serverConnection = {
     // Riot game IDs are BIGINTs, return them as strings
     supportBigNumbers: true,
     bigNumberStrings: true,
-    typeCast: castBooleans,
+    typeCast: castColumn,
 };
 
 export const dbConfig = {
@@ -92,11 +92,16 @@ export async function createDatabase(name = database) {
     }
 }
 
-// MySQL has no boolean type, knex creates booleans as TINYINT(1)
-function castBooleans(field: any, next: () => unknown) {
+function castColumn(field: any, next: () => unknown) {
+    // MySQL has no boolean type, knex creates booleans as TINYINT(1)
     if (field.type === 'TINY' && field.length === 1) {
         const value = field.string();
         return value === null ? null : value === '1';
+    }
+    // MariaDB stores JSON as text, so the driver doesn't parse game_meta.meta like it does on MySQL
+    if (field.type === 'BLOB' && field.name === 'meta') {
+        const value = field.string();
+        return value === null ? null : JSON.parse(value);
     }
     return next();
 }
