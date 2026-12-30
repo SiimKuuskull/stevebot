@@ -80,15 +80,15 @@ export const betHistory = {
 function getWinLossById(
     userId: string,
     bets: {
-        betWins: { user_id: string; count: string }[];
-        betLosses: { user_id: string; count: string }[];
+        betWins: { userId: string; count: string }[];
+        betLosses: { userId: string; count: string }[];
     },
 ) {
     const wins = bets.betWins.find((win) => {
-        return userId === win.user_id;
+        return userId === win.userId;
     });
     const losses = bets.betLosses.find((loss) => {
-        return userId === loss.user_id;
+        return userId === loss.userId;
     });
     const winCount = Number(wins?.count) || 0;
     const lossCount = Number(losses?.count) || 0;

@@ -1,12 +1,11 @@
 import { log } from '../../tools/logger.ts';
 import { db } from '../db.ts';
+import { insertAndFetch } from '../insert.ts';
 import { type Loan, LoanPayBack } from '../models/loan.model.ts';
 
 export async function createLoan(template: Partial<Loan>) {
     const payback = new Date(Date.now() + 604800000);
-    const [loan] = await db('loans')
-        .insert({ ...template, deadline: payback })
-        .returning('*');
+    const loan = await insertAndFetch<Loan>(db, 'loans', { ...template, deadline: payback });
     log(`Created a new loan for ${loan.id} of ${loan.amount} credits with ${loan.interest * 100}% interest`);
     return loan;
 }

@@ -1,9 +1,9 @@
 import { db } from '../db.ts';
+import { insertAndFetch } from '../insert.ts';
 import { type GameMeta } from '../models/gameMeta.model.ts';
 
 export async function createGameMeta(template: Partial<GameMeta>) {
-    const [gameMeta] = await db('game_meta').insert(template).returning('*');
-    return gameMeta;
+    return insertAndFetch<GameMeta>(db, 'game_meta', { ...template, meta: JSON.stringify(template.meta) });
 }
 
 export async function findGameMetaBySteveGameId(steveGameId: number) {

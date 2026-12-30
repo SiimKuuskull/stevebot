@@ -45,8 +45,8 @@ describe('Discord command - /bet-history', () => {
         expect(fields[2].value).to.include('**TÜHISTATUD**');
         expect(fields[3].value).to.include('kasum on **5**');
         const counts = await getBetsWinLossCount();
-        expect(counts.betWins).to.deep.equal([{ user_id: TEST_DISCORD_USER.id, count: '1' }]);
-        expect(counts.betLosses).to.deep.equal([{ user_id: TEST_DISCORD_USER.id, count: '1' }]);
+        expect(counts.betWins).to.deep.equal([{ userId: TEST_DISCORD_USER.id, count: '1' }]);
+        expect(counts.betLosses).to.deep.equal([{ userId: TEST_DISCORD_USER.id, count: '1' }]);
         const resultedBets = await getAllResultedBets();
         expect(resultedBets.map((bet) => bet.result)).to.have.members([BetResult.WIN, BetResult.LOSE]);
     });

@@ -1,9 +1,10 @@
 import { log } from '../../tools/logger.ts';
 import { db } from '../db.ts';
+import { insertAndFetch } from '../insert.ts';
 import { type Bet, BetResult } from '../models/bet.model.ts';
 
 export async function createBet(template: Partial<Bet>) {
-    const [bet] = await db('bets').insert(template).returning('*');
+    const bet = await insertAndFetch<Bet>(db, 'bets', template);
     log(`Created bet ${bet.id}`);
     return bet;
 }
@@ -36,11 +37,13 @@ export async function findRefundableBets(gameId: string) {
 }
 
 export async function voidInProgressBet(betId: number, knexTrx = db) {
-    const [bet] = await knexTrx('bets')
+    const isVoided = await knexTrx('bets')
         .where({ id: betId, result: BetResult.IN_PROGRESS })
-        .update({ result: BetResult.VOID })
-        .returning('*');
-    return bet;
+        .update({ result: BetResult.VOID });
+    if (!isVoided) {
+        return;
+    }
+    return knexTrx('bets').where({ id: betId }).first();
 }
 
 export async function findUserBetDecision(userId: string, gameId: string) {
@@ -114,16 +117,16 @@ export async function getUserBets(userId: string) {
 }
 
 export type BetWinLossCount = {
-    betWins: { user_id: string; count: string }[];
-    betLosses: { user_id: string; count: string }[];
+    betWins: { userId: string; count: string }[];
+    betLosses: { userId: string; count: string }[];
 };
 
 export async function getBetsWinLossCount(): Promise<BetWinLossCount> {
-    const { rows: betWins } = await db.raw<{ rows: { user_id: string; count: string }[] }>(
-        `SELECT user_id, COUNT(*) FROM bets WHERE guess = result AND result IN ('WIN', 'LOSE') GROUP BY user_id`,
+    const [betWins] = await db.raw<[BetWinLossCount['betWins']]>(
+        `SELECT user_id, COUNT(*) AS count FROM bets WHERE guess = result AND result IN ('WIN', 'LOSE') GROUP BY user_id`,
     );
-    const { rows: betLosses } = await db.raw<{ rows: { user_id: string; count: string }[] }>(
-        `SELECT user_id, COUNT(*) FROM bets WHERE guess != result AND result IN ('WIN', 'LOSE') GROUP BY user_id;`,
+    const [betLosses] = await db.raw<[BetWinLossCount['betLosses']]>(
+        `SELECT user_id, COUNT(*) AS count FROM bets WHERE guess != result AND result IN ('WIN', 'LOSE') GROUP BY user_id;`,
     );
     return { betWins, betLosses };
 }

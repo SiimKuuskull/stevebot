@@ -1,6 +1,12 @@
 import { db } from '../db.ts';
+import { insertAndFetch } from '../insert.ts';
+import { type Knex } from 'knex';
+import lodash from 'lodash';
 import { log } from '../../tools/logger.ts';
 import { type Balance } from '../models/balance.model.ts';
+
+// Rounded so that repeated reductions end at exactly 0
+const REDUCED_PENALTY_SQL = 'ROUND(penalty - 0.1, 2)';
 
 export async function findUserBalance(userId: string) {
     return db('balance').where('userId', userId).first();
@@ -11,33 +17,29 @@ export async function getAllBalances() {
 }
 
 export async function getAllCurrency() {
-    const [totalAmount] = await db('balance').sum('amount');
+    const [totalAmount] = await db('balance').sum({ sum: 'amount' });
     log(`Total balance: ${totalAmount.sum}`);
     return totalAmount;
 }
 
-export async function updateBalance(userId: string, amount: number, hasPenaltyChanged?: boolean, knexTrx = db) {
-    const penaltySql = hasPenaltyChanged ? `, penalty = penalty - 0.1` : '';
-    const { rows } = await knexTrx.raw(
-        `UPDATE balance set amount = amount + :amount ${penaltySql} WHERE user_id = :userId RETURNING * `,
-        {
-            userId,
-            amount,
-        },
-    );
-    return rows[0] as Balance;
+export async function updateBalance(userId: string, amount: number, hasPenaltyChanged?: boolean, knexTrx: Knex = db) {
+    await knexTrx('balance')
+        .where({ userId })
+        .update({
+            amount: knexTrx.raw('amount + ?', [amount]),
+            ...(hasPenaltyChanged && { penalty: knexTrx.raw(REDUCED_PENALTY_SQL) }),
+        });
+    return (await knexTrx('balance').where({ userId }).first()) as Balance;
 }
 
 export async function updateBalancePenalty(userId: string) {
-    await db.raw('UPDATE balance set penalty = penalty - 0.1 WHERE user_id = :userId', {
-        userId,
-    });
+    await db('balance')
+        .where({ userId })
+        .update({ penalty: db.raw(REDUCED_PENALTY_SQL) });
 }
 
 export async function createUserBalance(template: Partial<Balance>, knexTxn = db) {
-    const [balance] = await knexTxn('balance')
-        .insert({ amount: 100, ...template })
-        .returning('*');
+    const balance = await insertAndFetch<Balance>(knexTxn, 'balance', { amount: 100, ...template });
 
     log(`Created a new betting account for ${balance.userName} with ${balance.amount} starting credit. `);
     return balance;
@@ -53,11 +55,10 @@ export async function getBankruptcyCount(userId: string) {
 }
 
 export async function declareBalanceBankruptcy(userId: string, count: number) {
-    const [balance] = await db('balance')
+    await db('balance')
         .where({ userId })
-        .update({ bankruptcy: count, penalty: (count + 1) / 10 })
-        .returning('*');
-    return balance;
+        .update({ bankruptcy: count, penalty: (count + 1) / 10 });
+    return (await findUserBalance(userId)) as Balance;
 }
 
 export async function updateLateLoanBalance(userId: string) {
@@ -68,10 +69,10 @@ export async function updateLateLoanBalance(userId: string) {
     log(`Adding a penalty to ${balance.userName}`);
     return await db('balance')
         .where('userId', userId)
-        .update({ penalty: balance.penalty + 0.3 });
+        .update({ penalty: lodash.round(balance.penalty + 0.3, 2) });
 }
 export async function getAllBalancesCount() {
-    const [{ count }] = await db('balance').count();
+    const [{ count }] = await db('balance').count({ count: '*' });
     return count;
 }
 

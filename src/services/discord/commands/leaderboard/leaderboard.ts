@@ -84,10 +84,10 @@ export const leaderboard = {
                     value: `${activePlayersBalances
                         .map((balance) => {
                             const wins = playerBets.betWins.find((win) => {
-                                return balance.userId === win.user_id;
+                                return balance.userId === win.userId;
                             });
                             const losses = playerBets.betLosses.find((loss) => {
-                                return balance.userId === loss.user_id;
+                                return balance.userId === loss.userId;
                             });
                             const percentage: number = Math.floor(
                                 (Number(wins?.count) / (Number(wins?.count) + (Number(losses?.count) || 0))) * 100,

@@ -1,40 +1,59 @@
-import Bluebird from 'bluebird';
 import knex, { type Knex } from 'knex';
-import lodash from 'lodash';
 import knexStringcase from 'knex-stringcase';
 import nock from 'nock';
 import sinon, { type SinonSandbox } from 'sinon';
-import { db, dbConfig, setDbForTests } from '../../src/database/db.ts';
+import { createDatabase, db, dbConfig, setDbForTests } from '../../src/database/db.ts';
 import { disableLogs } from '../../src/tools/logger.ts';
 
 disableLogs();
 export let sandbox: SinonSandbox;
 export let testDb: Knex;
 
-const databases: string[] = [];
-let knexForSetup: Knex | undefined;
+const testDatabase = `${dbConfig.connection.database}_test`;
+const tables = [
+    'balance',
+    'bets',
+    'daily_coin',
+    'game_meta',
+    'loans',
+    'player',
+    'steve_games',
+    'transactions',
+    'users',
+] as const;
+// Foreign key checks are disabled per connection, so cleanup needs a pool that only has one
+let cleanupDb: Knex;
 
 export const testDbConfig = knexStringcase({
     ...dbConfig,
+    connection: { ...dbConfig.connection, database: testDatabase },
     migrations: {
         directory: './src/database/migrations',
     },
-    recursiveStringCase: (value: any, name: any) => typeof value === 'object' && name === 'root.rows',
 });
 
 before(async () => {
-    await databaseBeforeAllTests(testDbConfig);
+    await db.destroy();
+    await createDatabase(testDatabase);
+    cleanupDb = knex({ ...testDbConfig, pool: { ...dbConfig.pool, min: 1, max: 1 } });
+    await cleanupDb.raw('DROP DATABASE ??', [testDatabase]);
+    await cleanupDb.raw('CREATE DATABASE ?? CHARACTER SET utf8mb4', [testDatabase]);
+    await cleanupDb.raw('USE ??', [testDatabase]);
+    await cleanupDb.migrate.latest();
+    await cleanupDb.raw('SET FOREIGN_KEY_CHECKS = 0');
+    testDb = knex(testDbConfig);
+    setDbForTests(testDb);
 });
 
-beforeEach(async function () {
+beforeEach(async () => {
     sandbox = sinon.createSandbox();
-    ({ knex: testDb } = await databaseBeforeEachTest(this.currentTest!.title, testDbConfig));
-    await switchConnection();
+    for (const table of tables) {
+        await cleanupDb(table).truncate();
+    }
 });
 
-afterEach(async function () {
+afterEach(function () {
     sandbox.restore();
-    await databaseAfterEachTest(this.currentTest!.title, testDb);
     const activeMocks = nock.activeMocks();
     if (activeMocks.length) {
         this.test?.emit('error', new Error(`Not all nocks were used: ${activeMocks}`));
@@ -43,90 +62,7 @@ afterEach(async function () {
 });
 
 after(async () => {
-    await databaseAfterAllTests();
+    await testDb?.destroy();
+    await cleanupDb?.raw('DROP DATABASE IF EXISTS ??', [testDatabase]);
+    await cleanupDb?.destroy();
 });
-
-async function databaseAfterAllTests() {
-    await Bluebird.map(databases, dropTemplateDatabase, { concurrency: 1 });
-    await knexForSetup?.destroy();
-    knexForSetup = undefined;
-}
-
-async function databaseAfterEachTest(testName: string, testDb: Knex) {
-    const dbName = testDb.client.database();
-    await testDb.destroy();
-    await knexForSetup?.raw(`DROP DATABASE IF EXISTS ${dbName}`);
-}
-
-async function databaseBeforeAllTests(dbConfig: any) {
-    const knexConfig = { ...dbConfig };
-    if (!knexForSetup) {
-        knexForSetup = knex(replaceDatabase(knexConfig, 'postgres'));
-    }
-    try {
-        await createTemplateDatabase(replaceDatabase(knexConfig, 'stevebot'));
-    } catch (error: any) {
-        if (error.message === `getaddrinfo EAI_AGAIN ${knexConfig.connection.database}-db`) {
-            throw new Error(
-                `Failed to connect to ${knexConfig.connection.database}-db. Perhaps you are missing .env.test file?`,
-            );
-        } else if (error.message === 'connect ECONNREFUSED 127.0.0.1:5432') {
-            throw new Error('Failed to connect to localhost, is your postgres docker image running?');
-        }
-        throw error;
-    }
-}
-
-async function databaseBeforeEachTest(testName: string, dbConfig: any) {
-    return createTestDatabaseFromTemplate(testName, dbConfig);
-}
-
-async function createTemplateDatabase(knexConfig: any) {
-    const templateDbName = getTemplateDbName(knexConfig);
-    await dropTemplateDatabase(templateDbName);
-    await knexForSetup?.raw(`CREATE DATABASE ${templateDbName}`);
-    await knexForSetup?.raw(`UPDATE pg_database SET datistemplate='true' WHERE datname='${templateDbName}'`);
-    databases.push(templateDbName);
-    const db = knex(replaceDatabase(knexConfig, templateDbName));
-    await db.migrate.latest();
-    if (knexConfig.seeds) {
-        await db.seed.run();
-    }
-    await db.destroy();
-}
-
-async function createTestDatabaseFromTemplate(testName: string, knexConfig: any) {
-    const templateDbName = getTemplateDbName(knexConfig);
-    const dbName = getDbName(knexConfig.connection.database, testName);
-    await knexForSetup?.raw(`DROP DATABASE IF EXISTS ${dbName}`);
-    await knexForSetup?.raw(`CREATE DATABASE ${dbName} TEMPLATE ${templateDbName}`);
-    await knexForSetup?.raw(`ALTER DATABASE ${dbName} SET log_statement = "all"`);
-    return { knex: knex(replaceDatabase(knexConfig, dbName)) };
-}
-
-async function dropTemplateDatabase(templateDbName: string) {
-    await knexForSetup?.raw(`UPDATE pg_database SET datistemplate='false' WHERE datname='${templateDbName}'`);
-    await knexForSetup?.raw(`DROP DATABASE IF EXISTS ${templateDbName}`);
-}
-
-function getTemplateDbName(knexConfig: any) {
-    const { database } = knexConfig.connection;
-    return getDbName(database, 'template');
-}
-
-function getDbName(database: string, testName: string) {
-    const testNameSnakeCase = lodash.snakeCase(testName);
-    return `${database}_test_${testNameSnakeCase}`.substring(0, 63);
-}
-
-function replaceDatabase(knexConfig: any, database: string) {
-    return {
-        ...knexConfig,
-        connection: { ...knexConfig.connection, database, password: 'postgres' },
-    };
-}
-
-async function switchConnection() {
-    await db.destroy();
-    setDbForTests(testDb);
-}

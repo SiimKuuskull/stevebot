@@ -30,8 +30,7 @@
         "knex-stringcase": "^1.6.0",
         "lodash": "^4.18.1",
         "luxon": "^3.7.2",
-        "pg": "^8.12.0",
-        "pg-promise": "^12.7.1"
+        "mysql2": "^3.11.0"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",

@@ -1,10 +1,11 @@
 import { log } from '../../tools/logger.ts';
 import { db } from '../db.ts';
+import { insertAndFetch } from '../insert.ts';
 import { type Transaction, TransactionType } from '../models/transactions.model.ts';
 import { updateBalance } from './balance.query.ts';
 
 export async function createTransaction(template: Partial<Transaction>, knexTrx = db) {
-    const [transaction] = await knexTrx('transactions').insert(template).returning('*');
+    const transaction = await insertAndFetch<Transaction>(knexTrx, 'transactions', template);
     log(`Created transaction ${transaction.id}`);
     return transaction;
 }

@@ -7,6 +7,10 @@ Riot API documentation: https://developer.riotgames.com/apis
 Tee endale root folderisse (Sama folder, kus package.json) uus fail nimega .env.config ja pane sinna sisse enda andmebaasi kasutajanimi ja parool.
 
 ```
-POSTGRES_USER=postgres
-POSTGRES_PASSWORD=postgres
+MYSQL_HOST=localhost
+MYSQL_PORT=3306
+MYSQL_DATABASE=stevebot
+MYSQL_USER=root
+MYSQL_PASSWORD=mysql
+MYSQL_SSL=false
 ```

@@ -4,7 +4,8 @@ import { type User } from '../models/user.model.ts';
 import { createUserBalance } from './balance.query.ts';
 
 export async function createUser(template: Partial<User>, knexTrx = db) {
-    const [user] = await knexTrx('users').insert(template).returning('*');
+    await knexTrx('users').insert(template);
+    const user = (await knexTrx('users').where({ id: template.id }).first()) as User;
     log(`Created user ${user.id}`);
     return user;
 }

@@ -1,5 +1,4 @@
 import knex, { type Knex } from 'knex';
-import pgPromise from 'pg-promise';
 import { config as envConfig } from 'dotenv';
 import { log } from '../tools/logger.ts';
 import knexStringcase from 'knex-stringcase';
@@ -15,16 +14,29 @@ import { type SteveGame } from './models/steveGame.model.ts';
 import { type Bet } from './models/bet.model.ts';
 
 envConfig({ path: '.env.config', quiet: true });
+const database = process.env.MYSQL_DATABASE || 'stevebot';
+const serverConnection = {
+    host: process.env.MYSQL_HOST || 'localhost',
+    port: Number(process.env.MYSQL_PORT) || 3306,
+    user: process.env.MYSQL_USER,
+    password: process.env.MYSQL_PASSWORD,
+    ...(process.env.MYSQL_SSL === 'true' && { ssl: { rejectUnauthorized: true } }),
+    charset: 'utf8mb4',
+    // Dates are stored in UTC, see also setupSession
+    timezone: 'Z',
+    // Riot game IDs are BIGINTs, return them as strings
+    supportBigNumbers: true,
+    bigNumberStrings: true,
+    typeCast: castBooleans,
+};
+
 export const dbConfig = {
-    client: 'postgresql',
-    connection: {
-        database: 'stevebot',
-        user: process.env.POSTGRES_USER,
-        password: process.env.POSTGRES_PASSWORD,
-    },
+    client: 'mysql2',
+    connection: { ...serverConnection, database },
     pool: {
         min: 2,
         max: 10,
+        afterCreate: setupSession,
     },
     migrations: {
         directory: 'dist/database/migrations/',
@@ -34,7 +46,6 @@ export const dbConfig = {
 export let db = knex(
     knexStringcase({
         ...dbConfig,
-        recursiveStringCase: (value: unknown, name: string) => typeof value === 'object' && name === 'root.rows',
     }),
 );
 
@@ -66,19 +77,41 @@ export async function runDatabaseMigrations() {
     await createProGamers();
 }
 
-async function createDatabase() {
-    const connectionString = `postgres://${dbConfig.connection.user}:${dbConfig.connection.password}@localhost:5432/postgres`;
-    const systemDbClient = pgPromise()(connectionString);
+export async function createDatabase(name = database) {
+    const serverDb = knex({ client: dbConfig.client, connection: serverConnection });
     try {
-        await systemDbClient.any(`CREATE DATABASE ${dbConfig.connection.database}`);
-        log(`Database ${dbConfig.connection.database} created successfully`);
+        await serverDb.raw('CREATE DATABASE IF NOT EXISTS ?? CHARACTER SET utf8mb4', [name]);
     } catch (error: any) {
-        if (error.code !== '42P04') {
+        // Hosted users often can't create databases, migrations will fail if it doesn't exist
+        if (error.code !== 'ER_DBACCESS_DENIED_ERROR') {
             throw error;
         }
+        log(`No permission to create database ${name}, assuming it exists`);
     } finally {
-        systemDbClient.$pool.end();
+        await serverDb.destroy();
     }
+}
+
+// MySQL has no boolean type, knex creates booleans as TINYINT(1)
+function castBooleans(field: any, next: () => unknown) {
+    if (field.type === 'TINY' && field.length === 1) {
+        const value = field.string();
+        return value === null ? null : value === '1';
+    }
+    return next();
+}
+
+function setupSession(connection: any, done: (error: Error | null, connection: any) => void) {
+    connection.query(`SET time_zone = '+00:00'`, (error: Error | null) => {
+        if (error) {
+            done(error, connection);
+            return;
+        }
+        // Balance updates and refunds rely on seeing rows committed by other transactions
+        connection.query('SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED', (error: Error | null) =>
+            done(error, connection),
+        );
+    });
 }
 
 async function dropEverything() {

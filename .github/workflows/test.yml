@@ -11,21 +11,19 @@ jobs:
 
     runs-on: ubuntu-latest
     services:
-      postgres:
-        image: postgres:18
+      mysql:
+        image: mysql:8.4
 
         env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_USER: postgres
-          POSTGRES_DB: postgres
+          MYSQL_ROOT_PASSWORD: mysql
 
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -pmysql"
           --health-interval 10s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 10
         ports:
-          - 5432:5432
+          - 3306:3306
 
     strategy:
       matrix:
@@ -49,9 +47,8 @@ jobs:
     - name: Integration tests
       run: npm run test-integration
       env:
-        POSTGRES_DB: postgres
-        POSTGRES_HOST: postgres
-        POSTGRES_PASSWORD: postgres
-        POSTGRES_USER: postgres
+        MYSQL_HOST: 127.0.0.1
+        MYSQL_PASSWORD: mysql
+        MYSQL_USER: root
 
 

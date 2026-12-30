@@ -2,12 +2,13 @@ import { type Knex } from 'knex';
 import { DateTime } from 'luxon';
 import { log } from '../../tools/logger.ts';
 import { db } from '../db.ts';
+import { insertAndFetch } from '../insert.ts';
 import { BetResult } from '../models/bet.model.ts';
 import { type SteveGame, SteveGameStatus } from '../models/steveGame.model.ts';
 import { refundableBetsQuery } from './bets.query.ts';
 
 export async function createSteveGame(template: Partial<SteveGame>) {
-    const [game] = await db('steve_games').insert(template).returning('*');
+    const game = await insertAndFetch<SteveGame>(db, 'steve_games', template);
     log(`Created steve game ${game.id} for game ID ${game.gameId}`);
     return game;
 }
@@ -43,11 +44,10 @@ export async function findTodaysSteveGames() {
 }
 
 export async function getLastSeenPlayer(): Promise<number> {
-    const lastSeenEpochQuery = await db.raw(
-        'SELECT GREATEST(game_start, game_end) FROM steve_games ORDER BY greatest DESC ',
+    const [rows] = await db.raw<[{ lastSeen: number }[]]>(
+        'SELECT GREATEST(game_start, game_end) AS last_seen FROM steve_games ORDER BY last_seen DESC LIMIT 1',
     );
-    const lastSeenEpoch = lastSeenEpochQuery.rows[0].greatest;
-    return lastSeenEpoch;
+    return rows[0].lastSeen;
 }
 
 export async function voidGame(gameId: string) {
