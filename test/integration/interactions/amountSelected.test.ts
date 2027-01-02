@@ -16,8 +16,8 @@ import { addPlayer } from '../../../src/database/queries/player.query.ts';
 import nock from 'nock';
 import {
     type ActiveGameParticipant,
-    RIOT_API_EUNE_URL,
     RIOT_API_EU_URL,
+    RIOT_PLATFORM_URL,
 } from '../../../src/services/riot-games/requests.ts';
 import { createSteveGame } from '../../../src/database/queries/steveGames.query.ts';
 import { createBet } from '../../../src/database/queries/bets.query.ts';
