@@ -109,7 +109,7 @@ describe('Discord interaction - AMOUNT_SELECTED', () => {
                 gameMeta.meta!.participants.push(streamerModePlayer);
                 await createGameMeta(gameMeta);
                 await createUser(getTestUserTemplate({ puuid: undefined }));
-                await createBet(getTestBetTemplate({ gameId: game.gameId }));
+                await createBet(getTestBetTemplate({ steveGameId: game.id }));
                 const interaction = getTestInteraction();
                 const spy = sandbox.spy(interaction, 'update');
 
