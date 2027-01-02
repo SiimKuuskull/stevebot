@@ -122,7 +122,7 @@ type BannedChampion = {
     teamId: number;
     pickTurn: number;
 };
-type ActiveGameParticipant = {
+export type ActiveGameParticipant = {
     teamId: number;
     spell1Id: number;
     spell2Id: number;
@@ -130,7 +130,7 @@ type ActiveGameParticipant = {
     profileIcon: number;
     summonerName: string;
     bot: boolean;
-    puuid: string;
+    puuid: string | null; // null when the player has streamer mode enabled
     gameCustomizationObjects: unknown[];
     perks: {
         perkIds: number[];
