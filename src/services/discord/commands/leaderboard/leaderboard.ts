@@ -36,10 +36,10 @@ export const leaderboard = {
             async (balance, index) => {
                 const profit = getUserProfit(await getUserBets(balance.userId));
                 const wins = playerBets.betWins.find((win) => {
-                    return balance.userId === win.user_id;
+                    return balance.userId === win.userId;
                 });
                 const losses = playerBets.betLosses.find((loss) => {
-                    return balance.userId === loss.user_id;
+                    return balance.userId === loss.userId;
                 });
                 const winCount = Number(wins?.count) || 0;
                 const lossCount = Number(losses?.count) || 0;
