@@ -244,7 +244,9 @@ export async function getAllowedBetGuesses(userId: string, context: BettingGame,
     if (!user || !owner) {
         throw new InteractionError('Mängijate andmed pole saadaval. Palun proovi hiljem uuesti.');
     }
-    const bettor = meta?.meta.participants.find((participant) => participant.puuid === user.puuid);
+    const bettor = user.puuid
+        ? meta?.meta.participants.find((participant) => participant.puuid === user.puuid)
+        : undefined;
     return { win: !bettor || bettor.teamId === owner.teamId, lose: !bettor || bettor.teamId !== owner.teamId };
 }
 

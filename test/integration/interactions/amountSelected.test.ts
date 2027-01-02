@@ -41,6 +41,30 @@ describe('Discord interaction - game-bound amount selection', () => {
         }
     }
 
+    for (const streamerTeam of [100, 200]) {
+        it(`Shows both choices to an unlinked user when a streamer mode player is on team ${streamerTeam}`, async () => {
+            const fixture = await bettingFixture();
+            const streamerModePlayer = { ...fixture.meta.participants[0], puuid: null, teamId: streamerTeam };
+            await testDb('users').where({ id: fixture.userId }).update({ puuid: null });
+            await testDb('game_meta')
+                .where({ steveGameId: fixture.game.id })
+                .update({
+                    meta: { ...fixture.meta, participants: [...fixture.meta.participants, streamerModePlayer] },
+                });
+            const interaction = getTestInteraction();
+            const reply = sandbox.spy(interaction, 'editReply');
+            await displayBettingButtons(interaction, fixture.bet, fixture.context);
+            const ids = reply.firstCall.args[0].components[0]
+                .toJSON()
+                .components.map((button: any) => button.custom_id);
+            expect(ids).to.deep.eq([
+                fixture.customId(Interaction.BET_WIN, 2),
+                fixture.customId(Interaction.BET_LOSE, 2),
+                fixture.customId(Interaction.BET_CANCEL),
+            ]);
+        });
+    }
+
     it('Routes an encoded amount control and changes only its game draft', async () => {
         const fixture = await bettingFixture();
         const other = await bettingFixture({ suffix: 'second' });
