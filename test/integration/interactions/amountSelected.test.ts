@@ -102,7 +102,8 @@ describe('Discord interaction - AMOUNT_SELECTED', () => {
 
         for (const scenario of streamerModeScenarios) {
             it(`Should allow win and lose when a streamer mode player is ${scenario.name}`, async () => {
-                const game = await createSteveGame(getTestGameTemplate());
+                const player = await addPlayer(getTestTrackedPlayerTemplate({ isTracked: false }));
+                const game = await createSteveGame(getTestGameTemplate({ playerId: player.id }));
                 const gameMeta = getTestGameMetaTemplate(game.id);
                 const streamerModePlayer = { puuid: null, teamId: scenario.streamerTeamId } as ActiveGameParticipant;
                 gameMeta.meta!.participants.push(streamerModePlayer);
