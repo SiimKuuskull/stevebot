@@ -12,6 +12,7 @@ import {
     getTestGameTemplate,
     getTestInteraction,
     getTestTrackedPlayerTemplate,
+    TEST_DISCORD_USER_2,
 } from '../../test-data.ts';
 import { sandbox, testDb } from '../init.ts';
 import { createUserBalance } from '../../../src/database/queries/balance.query.ts';
@@ -75,5 +76,32 @@ describe('Discord command - /leaderboard', () => {
         const bets = await testDb('bets').whereNot({ result: BetResult.IN_PROGRESS });
         expect(bets.length).to.eq(1);
         expect(spy.calledOnce).to.eq(true);
+    });
+    it('Should show the numbers of each player on the same row as their name', async () => {
+        const { LOSE, WIN } = BetResult;
+        const { id: userId, tag: userName } = TEST_DISCORD_USER_2;
+        await createUserBalance(getTestBalanceTemplate({ amount: 70 }));
+        await createUserBalance(getTestBalanceTemplate({ userId, userName, amount: 0 }));
+        await createBet(getTestBetTemplate({ amount: 50, guess: LOSE, result: LOSE }));
+        await createBet(getTestBetTemplate({ amount: 50, guess: WIN, result: LOSE }));
+        await createBet(getTestBetTemplate({ amount: 50, guess: WIN, result: LOSE }));
+        await createBet(getTestBetTemplate({ amount: 20, guess: LOSE, result: LOSE }));
+        await createBet(getTestBetTemplate({ userId, amount: 120, guess: WIN, result: LOSE }));
+        const interaction = getTestInteraction();
+        const spy = sandbox.spy(interaction, 'reply');
+
+        await execute(interaction);
+
+        const [embed] = spy.args[0][0].embeds;
+        expect(embed.data.description).to.eq(
+            [
+                'Parimad panustajaid läbi aegade',
+                '```',
+                'Nr Nimi   Kasum Seis W/L   %',
+                '1. Siim     -30   70 2/2 50%',
+                '2. Mihkel  -120    0 0/1  0%',
+                '```',
+            ].join('\n'),
+        );
     });
 });
