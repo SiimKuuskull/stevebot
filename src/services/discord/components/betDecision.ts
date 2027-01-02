@@ -41,7 +41,9 @@ async function getBetDecisionButtons(userId: string, steveGameId: number, tracke
         throw new Error('Game meta is missing');
     }
     const trackedTeamId = gameMeta.meta.participants.find((player) => player.puuid === trackedPlayerPuuid)?.teamId;
-    const bettingPlayer = gameMeta.meta.participants.find((player) => player.puuid === user.puuid);
+    const bettingPlayer = user.puuid
+        ? gameMeta.meta.participants.find((player) => player.puuid === user.puuid)
+        : undefined;
     const isBetLoseAllowed = !bettingPlayer || (trackedTeamId !== undefined && bettingPlayer.teamId !== trackedTeamId);
     const isBetWinAllowed = !bettingPlayer || (trackedTeamId !== undefined && bettingPlayer.teamId === trackedTeamId);
     const buttons: ButtonBuilder[] = [];

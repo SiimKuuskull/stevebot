@@ -14,7 +14,11 @@ import {
 import { expect } from 'chai';
 import { addPlayer } from '../../../src/database/queries/player.query.ts';
 import nock from 'nock';
-import { RIOT_API_EU_URL, RIOT_PLATFORM_URL } from '../../../src/services/riot-games/requests.ts';
+import {
+    type ActiveGameParticipant,
+    RIOT_API_EU_URL,
+    RIOT_PLATFORM_URL,
+} from '../../../src/services/riot-games/requests.ts';
 import { createSteveGame } from '../../../src/database/queries/steveGames.query.ts';
 import { createBet } from '../../../src/database/queries/bets.query.ts';
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } from 'discord.js';
@@ -88,6 +92,34 @@ describe('Discord interaction - AMOUNT_SELECTED', () => {
                 const buttonIds = buttons.map((button) => ('custom_id' in button ? button.custom_id : undefined));
                 expect(buttonIds.includes(scenario.outcome)).to.eq(scenario.allowed);
                 expect(buttonIds).to.include(Interaction.BET_CANCEL);
+            });
+        }
+
+        const streamerModeScenarios = [
+            { name: 'on the same team as the tracked player', streamerTeamId: 100 },
+            { name: 'on the opposing team to the tracked player', streamerTeamId: 200 },
+        ];
+
+        for (const scenario of streamerModeScenarios) {
+            it(`Should allow win and lose when a streamer mode player is ${scenario.name}`, async () => {
+                const player = await addPlayer(getTestTrackedPlayerTemplate({ isTracked: false }));
+                const game = await createSteveGame(getTestGameTemplate({ playerId: player.id }));
+                const gameMeta = getTestGameMetaTemplate(game.id);
+                const streamerModePlayer = { puuid: null, teamId: scenario.streamerTeamId } as ActiveGameParticipant;
+                gameMeta.meta!.participants.push(streamerModePlayer);
+                await createGameMeta(gameMeta);
+                await createUser(getTestUserTemplate({ puuid: undefined }));
+                await createBet(getTestBetTemplate({ gameId: game.gameId }));
+                const interaction = getTestInteraction();
+                const spy = sandbox.spy(interaction, 'update');
+
+                await displayBettingButtons(interaction, 10, game, TEST_TRACKED_PLAYER.puuid);
+
+                expect(spy.calledOnce).to.eq(true);
+                const row: ActionRowBuilder<ButtonBuilder> = spy.firstCall.args[0].components[0];
+                const buttons = row.toJSON().components;
+                const buttonIds = buttons.map((button) => ('custom_id' in button ? button.custom_id : undefined));
+                expect(buttonIds).to.deep.equal([Interaction.BET_WIN, Interaction.BET_LOSE, Interaction.BET_CANCEL]);
             });
         }
     });
